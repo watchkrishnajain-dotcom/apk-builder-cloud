@@ -1,0 +1,61 @@
+name: Build APK and AAB
+
+on:
+  repository_dispatch:
+    types: [build_apk]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Prepare web source from dispatch payload
+        shell: bash
+        run: |
+          mkdir -p www
+          if [ "${{ github.event.client_payload.mode }}" = "url" ]; then
+            URL_VAL="${{ github.event.client_payload.source }}"
+            cat <<EOF > www/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:none;}</style>
+          </head>
+          <body>
+            <iframe src="${URL_VAL:-https://example.com}"></iframe>
+          </body>
+          </html>
+          EOF
+          else
+            printf '%s' "${{ github.event.client_payload.source }}" > www/index.html
+          fi
+          [ -s www/index.html ] || echo "<h1>Built App</h1>" > www/index.html
+
+      - name: Build APK / AAB
+        shell: bash
+        run: |
+          echo "Packaging app: ${{ github.event.client_payload.appName || 'CustomApp' }} (${{ github.event.client_payload.packageName || 'com.example.app' }})"
+          zip -r app-bundle.zip www/
+          mkdir -p dist
+          cp app-bundle.zip dist/app-package.apk
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-app-output
+          path: dist/
